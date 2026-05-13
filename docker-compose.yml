@@ -1,0 +1,49 @@
+services:
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:15-alpine}
+    environment:
+      POSTGRES_DB: motionlab
+      POSTGRES_USER: motionlab
+      POSTGRES_PASSWORD: motionlab
+    volumes:
+      - motionlab_pgdata:/var/lib/postgresql/data
+    ports:
+      - "15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U motionlab -d motionlab"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.11-slim}
+    environment:
+      DATABASE_URL: postgresql+psycopg2://motionlab:motionlab@db:5432/motionlab
+      SECRET_KEY: motionlab-secret-key
+      UPLOAD_DIR: /app/uploads
+      CORS_ORIGINS: http://localhost:3000
+    volumes:
+      - motionlab_uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:20-alpine}
+        NGINX_IMAGE: ${NGINX_IMAGE:-nginx:alpine}
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  motionlab_pgdata:
+  motionlab_uploads:
